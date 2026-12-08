@@ -3,6 +3,7 @@ package cz.semestralka.gamevault
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -12,8 +13,11 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Home
@@ -28,14 +32,16 @@ import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import cz.semestralka.gamevault.model.Game
+import cz.semestralka.gamevault.model.GameImages
 import cz.semestralka.gamevault.ui.theme.GameVaultTheme
+import cz.semestralka.gamevault.viewmodel.GameViewModel
 
 class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
@@ -48,41 +54,18 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-// Dočasná statická data (v dalším kroku je přesuneme do ViewModelu a JSONu)
-private val sampleGames = listOf(
-    Game(1, "Zaklínač 3: Divoký hon", "RPG", "PC / Steam", R.drawable.witcher_3, isFavorite = true),
-    Game(2, "Cyberpunk 2077", "RPG", "PC / GOG", R.drawable.cyberpunk_2077, isFavorite = true),
-    Game(3, "Red Dead Redemption 2", "Akční", "PC / Rockstar", R.drawable.rdr_2),
-    Game(4, "Dark Souls III", "RPG", "PC / Steam", R.drawable.dark_souls_3),
-    Game(5, "Grand Theft Auto V", "Akční", "PC / Rockstar", R.drawable.gta_5),
-    Game(6, "GTA: San Andreas", "Akční", "PC / Steam", R.drawable.gta_sa),
-    Game(7, "Path of Exile", "RPG", "PC / Steam", R.drawable.path_of_exile),
-    Game(8, "theHunter: Call of the Wild", "Simulátor", "PC / Steam", R.drawable.the_hunter)
-)
-
-private data class GenreItem(val name: String, val icon: ImageVector)
-
-private val genres = listOf(
-    GenreItem("Vše", Icons.Default.Home),
-    GenreItem("RPG", Icons.Default.Star),
-    GenreItem("Akční", Icons.Default.PlayArrow),
-    GenreItem("Simulátor", Icons.Default.Favorite)
-)
-
 @Composable
-fun GameVaultApp(windowSize: WindowSizeClass) {
-    // Dočasný stav UI pro vyzkoušení rozhraní
-    var searchQuery by remember { mutableStateOf("") }
-    var selectedGenre by remember { mutableStateOf("Vše") }
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Katalog, 1 = Oblíbené
-    var games by remember { mutableStateOf(sampleGames) }
+fun GameVaultApp(
+    windowSize: WindowSizeClass,
+    gameViewModel: GameViewModel = viewModel()
+) {
+    val searchQuery by gameViewModel.searchQuery.collectAsState()
+    val selectedGenre by gameViewModel.selectedGenre.collectAsState()
+    val selectedTab by gameViewModel.selectedTab.collectAsState()
+    val genres by gameViewModel.genres.collectAsState()
+    val filteredGames by gameViewModel.filteredGames.collectAsState()
 
-    val filteredGames = games.filter { game ->
-        val matchesSearch = game.title.contains(searchQuery, ignoreCase = true)
-        val matchesGenre = selectedGenre == "Vše" || game.genre == selectedGenre
-        val matchesTab = selectedTab == 0 || game.isFavorite
-        matchesSearch && matchesGenre && matchesTab
-    }
+    var showAddDialog by remember { mutableStateOf(false) }
 
     val isLandscape = windowSize.widthSizeClass != WindowWidthSizeClass.Compact
 
@@ -92,19 +75,17 @@ fun GameVaultApp(windowSize: WindowSizeClass) {
                 Row {
                     GameNavigationRail(
                         selectedTab = selectedTab,
-                        onTabSelected = { selectedTab = it }
+                        onTabSelected = gameViewModel::onTabSelected,
+                        onAddClick = { showAddDialog = true }
                     )
                     CatalogContent(
                         searchQuery = searchQuery,
-                        onSearchQueryChange = { searchQuery = it },
+                        onSearchQueryChange = gameViewModel::onSearchQueryChange,
+                        genres = genres,
                         selectedGenre = selectedGenre,
-                        onGenreSelected = { selectedGenre = it },
+                        onGenreSelected = gameViewModel::onGenreSelected,
                         games = filteredGames,
-                        onToggleFavorite = { gameId ->
-                            games = games.map {
-                                if (it.id == gameId) it.copy(isFavorite = !it.isFavorite) else it
-                            }
-                        },
+                        onToggleFavorite = gameViewModel::toggleFavorite,
                         isLandscape = true
                     )
                 }
@@ -114,25 +95,34 @@ fun GameVaultApp(windowSize: WindowSizeClass) {
                 bottomBar = {
                     GameBottomNavigation(
                         selectedTab = selectedTab,
-                        onTabSelected = { selectedTab = it }
+                        onTabSelected = gameViewModel::onTabSelected,
+                        onAddClick = { showAddDialog = true }
                     )
                 }
             ) { padding ->
                 CatalogContent(
                     searchQuery = searchQuery,
-                    onSearchQueryChange = { searchQuery = it },
+                    onSearchQueryChange = gameViewModel::onSearchQueryChange,
+                    genres = genres,
                     selectedGenre = selectedGenre,
-                    onGenreSelected = { selectedGenre = it },
+                    onGenreSelected = gameViewModel::onGenreSelected,
                     games = filteredGames,
-                    onToggleFavorite = { gameId ->
-                        games = games.map {
-                            if (it.id == gameId) it.copy(isFavorite = !it.isFavorite) else it
-                        }
-                    },
+                    onToggleFavorite = gameViewModel::toggleFavorite,
                     isLandscape = false,
                     modifier = Modifier.padding(padding)
                 )
             }
+        }
+
+        if (showAddDialog) {
+            AddGameDialog(
+                existingGenres = genres.filter { it != "Vše" },
+                onDismiss = { showAddDialog = false },
+                onConfirm = { newGame ->
+                    gameViewModel.saveGame(newGame)
+                    showAddDialog = false
+                }
+            )
         }
     }
 }
@@ -141,6 +131,7 @@ fun GameVaultApp(windowSize: WindowSizeClass) {
 fun CatalogContent(
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
+    genres: List<String>,
     selectedGenre: String,
     onGenreSelected: (String) -> Unit,
     games: List<Game>,
@@ -163,6 +154,7 @@ fun CatalogContent(
         )
 
         GenreRow(
+            genres = genres,
             selectedGenre = selectedGenre,
             onGenreSelected = onGenreSelected
         )
@@ -181,7 +173,10 @@ fun CatalogContent(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(games, key = { it.id }) { game ->
-                    GameCard(game = game, onToggleFavorite = { onToggleFavorite(game.id) })
+                    GameCard(
+                        game = game,
+                        onToggleFavorite = { onToggleFavorite(game.id) }
+                    )
                 }
             }
         } else {
@@ -190,7 +185,10 @@ fun CatalogContent(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(games, key = { it.id }) { game ->
-                    GameCard(game = game, onToggleFavorite = { onToggleFavorite(game.id) })
+                    GameCard(
+                        game = game,
+                        onToggleFavorite = { onToggleFavorite(game.id) }
+                    )
                 }
             }
         }
@@ -218,6 +216,7 @@ fun SearchBar(
 
 @Composable
 fun GenreRow(
+    genres: List<String>,
     selectedGenre: String,
     onGenreSelected: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -227,11 +226,17 @@ fun GenreRow(
         contentPadding = PaddingValues(horizontal = 16.dp),
         modifier = modifier
     ) {
-        items(genres) { genre ->
-            val isSelected = genre.name == selectedGenre
+        items(genres) { genreName ->
+            val isSelected = genreName.equals(selectedGenre, ignoreCase = true)
+            val icon = when (genreName.lowercase()) {
+                "vše" -> Icons.Default.Home
+                "rpg" -> Icons.Default.Star
+                "akční" -> Icons.Default.PlayArrow
+                else -> Icons.Default.Favorite
+            }
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.clickable { onGenreSelected(genre.name) }
+                modifier = Modifier.clickable { onGenreSelected(genreName) }
             ) {
                 Surface(
                     shape = CircleShape,
@@ -241,15 +246,15 @@ fun GenreRow(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = genre.icon,
-                            contentDescription = genre.name,
+                            imageVector = icon,
+                            contentDescription = genreName,
                             tint = if (isSelected) MaterialTheme.colorScheme.onPrimary
                             else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
                 Text(
-                    text = genre.name,
+                    text = genreName,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                     modifier = Modifier.padding(top = 6.dp)
@@ -272,7 +277,7 @@ fun GameCard(
     ) {
         Column {
             Image(
-                painter = painterResource(game.imageRes),
+                painter = painterResource(GameImages.getDrawable(game.imageName)),
                 contentDescription = game.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -294,8 +299,18 @@ fun GameCard(
                     Text(
                         text = "${game.genre} • ${game.platform}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.primary
                     )
+                    if (game.description.isNotBlank()) {
+                        Text(
+                            text = game.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
                 }
                 IconButton(onClick = onToggleFavorite) {
                     Icon(
@@ -312,9 +327,124 @@ fun GameCard(
 }
 
 @Composable
+fun AddGameDialog(
+    existingGenres: List<String>,
+    onDismiss: () -> Unit,
+    onConfirm: (Game) -> Unit
+) {
+    var title by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var genre by remember { mutableStateOf("") }
+    var platform by remember { mutableStateOf("PC / Steam") }
+    var selectedImageName by remember { mutableStateOf("witcher_3") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Přidat novou hru") },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Název hry *") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text("Popis hry") },
+                    maxLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = genre,
+                    onValueChange = { genre = it },
+                    label = { Text("Žánr (nebo vyber níže) *") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (existingGenres.isNotEmpty()) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(existingGenres) { existing ->
+                            FilterChip(
+                                selected = genre.equals(existing, ignoreCase = true),
+                                onClick = { genre = existing },
+                                label = { Text(existing) }
+                            )
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = platform,
+                    onValueChange = { platform = it },
+                    label = { Text("Platforma") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Text(
+                    text = "Vyber obrázek:",
+                    style = MaterialTheme.typography.labelLarge
+                )
+
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(GameImages.availableImages.toList()) { (name, resId) ->
+                        val isSelected = name == selectedImageName
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            border = if (isSelected) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else null,
+                            modifier = Modifier
+                                .size(width = 96.dp, height = 56.dp)
+                                .clickable { selectedImageName = name }
+                        ) {
+                            Image(
+                                painter = painterResource(resId),
+                                contentDescription = name,
+                                contentScale = ContentScale.Crop
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onConfirm(
+                        Game(
+                            id = 0,
+                            title = title.trim(),
+                            description = description.trim(),
+                            genre = genre.trim(),
+                            platform = platform.trim().ifBlank { "PC" },
+                            imageName = selectedImageName
+                        )
+                    )
+                },
+                enabled = title.isNotBlank() && genre.isNotBlank()
+            ) {
+                Text("Přidat")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Zrušit")
+            }
+        }
+    )
+}
+
+@Composable
 private fun GameBottomNavigation(
     selectedTab: Int,
     onTabSelected: (Int) -> Unit,
+    onAddClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     NavigationBar(
@@ -327,6 +457,30 @@ private fun GameBottomNavigation(
             selected = selectedTab == 0,
             onClick = { onTabSelected(0) }
         )
+
+        Box(
+            modifier = Modifier.padding(horizontal = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            FilledIconButton(
+                onClick = onAddClick,
+                modifier = Modifier
+                    .size(54.dp)
+                    .offset(y = (-4).dp),
+                shape = CircleShape,
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = "Přidat hru",
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+        }
+
         NavigationBarItem(
             icon = { Icon(Icons.Default.Favorite, contentDescription = null) },
             label = { Text("Oblíbené") },
@@ -340,6 +494,7 @@ private fun GameBottomNavigation(
 private fun GameNavigationRail(
     selectedTab: Int,
     onTabSelected: (Int) -> Unit,
+    onAddClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     NavigationRail(
@@ -351,6 +506,14 @@ private fun GameNavigationRail(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            FilledIconButton(
+                onClick = onAddClick,
+                modifier = Modifier.size(48.dp),
+                shape = CircleShape
+            ) {
+                Icon(Icons.Default.Add, contentDescription = "Přidat hru")
+            }
+            Spacer(Modifier.height(16.dp))
             NavigationRailItem(
                 icon = { Icon(Icons.Default.Home, contentDescription = null) },
                 label = { Text("Katalog") },
