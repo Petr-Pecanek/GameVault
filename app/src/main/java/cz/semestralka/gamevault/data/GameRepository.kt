@@ -10,7 +10,7 @@ class GameRepository(context: Context) {
     private val file = File(context.filesDir, "games.json");
     private val gson = Gson();
 
-    fun loadFile(): List<Game> {
+    fun loadGames(): List<Game> {
         if (!file.exists()) {
             val initialGames = getDefaultGames()
             saveGames(initialGames)
