@@ -9,7 +9,7 @@ data class Game(
     val description: String = "",
     val genre: String,
     val platform: String = "PC / Steam",
-    val imageName: String = "witcher_3",
+    val imageName: String = "default",
     val rating: Int = 0, // 0 = nehodnoceno, 1..5 = hvězdičky
     val isFavorite: Boolean = false
 )
@@ -27,7 +27,7 @@ object GameImages {
     )
 
     @DrawableRes
-    fun getDrawable(imageName: String): Int {
-        return availableImages[imageName] ?: R.drawable.witcher_3
+    fun getDrawable(imageName: String): Int? {
+        return availableImages[imageName]
     }
 }

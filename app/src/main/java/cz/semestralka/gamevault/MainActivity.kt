@@ -1,10 +1,17 @@
 package cz.semestralka.gamevault
 
+import android.content.Context
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,9 +25,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
@@ -32,7 +41,9 @@ import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,6 +53,7 @@ import cz.semestralka.gamevault.model.Game
 import cz.semestralka.gamevault.model.GameImages
 import cz.semestralka.gamevault.ui.theme.GameVaultTheme
 import cz.semestralka.gamevault.viewmodel.GameViewModel
+import java.io.File
 
 class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
@@ -51,6 +63,22 @@ class MainActivity : ComponentActivity() {
             val windowSizeClass = calculateWindowSizeClass(this)
             GameVaultApp(windowSizeClass)
         }
+    }
+}
+
+// Zkopíruje vybraný obrázek z galerie do interního úložiště aplikace, aby fungoval i po restartu
+private fun copyImageToInternalStorage(context: Context, uri: Uri): String? {
+    return try {
+        val fileName = "custom_${System.currentTimeMillis()}.jpg"
+        val destFile = File(context.filesDir, fileName)
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            destFile.outputStream().use { output ->
+                input.copyTo(output)
+            }
+        }
+        fileName
+    } catch (e: Exception) {
+        null
     }
 }
 
@@ -232,7 +260,8 @@ fun GenreRow(
                 "vše" -> Icons.Default.Home
                 "rpg" -> Icons.Default.Star
                 "akční" -> Icons.Default.PlayArrow
-                else -> Icons.Default.Favorite
+                "simulátor" -> Icons.Default.Build
+                else -> Icons.Default.List
             }
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -265,6 +294,71 @@ fun GenreRow(
 }
 
 @Composable
+fun GameCoverImage(
+    imageName: String,
+    contentDescription: String,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val drawableRes = GameImages.getDrawable(imageName)
+
+    when {
+        // 1. Vestavěný obrázek v drawable
+        drawableRes != null -> {
+            Image(
+                painter = painterResource(drawableRes),
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                modifier = modifier
+            )
+        }
+        // 2. Vlastní obrázek nahraný z galerie telefonu
+        imageName.startsWith("custom_") -> {
+            val bitmap = remember(imageName) {
+                val file = File(context.filesDir, imageName)
+                if (file.exists()) BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() else null
+            }
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = contentDescription,
+                    contentScale = ContentScale.Crop,
+                    modifier = modifier
+                )
+            } else {
+                DefaultCoverPlaceholder(modifier)
+            }
+        }
+        // 3. Neutrální výchozí náhled
+        else -> {
+            DefaultCoverPlaceholder(modifier)
+        }
+    }
+}
+
+@Composable
+private fun DefaultCoverPlaceholder(modifier: Modifier = Modifier) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier.background(MaterialTheme.colorScheme.secondaryContainer)
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                imageVector = Icons.Default.PlayArrow,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(40.dp)
+            )
+            Text(
+                text = "Bez náhledu",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+        }
+    }
+}
+
+@Composable
 fun GameCard(
     game: Game,
     onToggleFavorite: () -> Unit,
@@ -276,10 +370,9 @@ fun GameCard(
         modifier = modifier.fillMaxWidth()
     ) {
         Column {
-            Image(
-                painter = painterResource(GameImages.getDrawable(game.imageName)),
+            GameCoverImage(
+                imageName = game.imageName,
                 contentDescription = game.title,
-                contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(140.dp)
@@ -332,11 +425,24 @@ fun AddGameDialog(
     onDismiss: () -> Unit,
     onConfirm: (Game) -> Unit
 ) {
+    val context = LocalContext.current
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var genre by remember { mutableStateOf("") }
     var platform by remember { mutableStateOf("PC / Steam") }
-    var selectedImageName by remember { mutableStateOf("witcher_3") }
+    var selectedImageName by remember { mutableStateOf("default") }
+
+    // Spouštěč systémové galerie pro výběr obrázku
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            val savedName = copyImageToInternalStorage(context, uri)
+            if (savedName != null) {
+                selectedImageName = savedName
+            }
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -388,12 +494,48 @@ fun AddGameDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Text(
-                    text = "Vyber obrázek:",
-                    style = MaterialTheme.typography.labelLarge
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Náhled hry:",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        }
+                    ) {
+                        Text("Z galerie")
+                    }
+                }
+
+                // Náhled aktuálně vybraného obrázku
+                GameCoverImage(
+                    imageName = selectedImageName,
+                    contentDescription = "Vybraný náhled",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(90.dp)
                 )
 
+                // Rychlý výběr z výchozího náhledu nebo vestavěných obrázků
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            border = if (selectedImageName == "default") BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else null,
+                            modifier = Modifier
+                                .size(width = 96.dp, height = 56.dp)
+                                .clickable { selectedImageName = "default" }
+                        ) {
+                            DefaultCoverPlaceholder()
+                        }
+                    }
                     items(GameImages.availableImages.toList()) { (name, resId) ->
                         val isSelected = name == selectedImageName
                         Surface(
