@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Home
@@ -94,6 +95,7 @@ fun GameVaultApp(
     val filteredGames by gameViewModel.filteredGames.collectAsState()
 
     var showAddDialog by remember { mutableStateOf(false) }
+    var gameToDelete by remember { mutableStateOf<Game?>(null) }
 
     val isLandscape = windowSize.widthSizeClass != WindowWidthSizeClass.Compact
 
@@ -114,6 +116,7 @@ fun GameVaultApp(
                         onGenreSelected = gameViewModel::onGenreSelected,
                         games = filteredGames,
                         onToggleFavorite = gameViewModel::toggleFavorite,
+                        onDeleteGame = { gameToDelete = it },
                         isLandscape = true
                     )
                 }
@@ -136,6 +139,7 @@ fun GameVaultApp(
                     onGenreSelected = gameViewModel::onGenreSelected,
                     games = filteredGames,
                     onToggleFavorite = gameViewModel::toggleFavorite,
+                    onDeleteGame = { gameToDelete = it },
                     isLandscape = false,
                     modifier = Modifier.padding(padding)
                 )
@@ -152,6 +156,29 @@ fun GameVaultApp(
                 }
             )
         }
+
+        gameToDelete?.let { game ->
+            AlertDialog(
+                onDismissRequest = { gameToDelete = null },
+                title = { Text("Odstranit hru?") },
+                text = { Text("Opravdu chceš odstranit hru „${game.title}“ z katalogu?") },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            gameViewModel.deleteGame(game.id)
+                            gameToDelete = null
+                        }
+                    ) {
+                        Text("Smazat", color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { gameToDelete = null }) {
+                        Text("Zrušit")
+                    }
+                }
+            )
+        }
     }
 }
 
@@ -164,6 +191,7 @@ fun CatalogContent(
     onGenreSelected: (String) -> Unit,
     games: List<Game>,
     onToggleFavorite: (Int) -> Unit,
+    onDeleteGame: (Game) -> Unit,
     isLandscape: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -203,7 +231,8 @@ fun CatalogContent(
                 items(games, key = { it.id }) { game ->
                     GameCard(
                         game = game,
-                        onToggleFavorite = { onToggleFavorite(game.id) }
+                        onToggleFavorite = { onToggleFavorite(game.id) },
+                        onDeleteClick = { onDeleteGame(game) }
                     )
                 }
             }
@@ -215,7 +244,8 @@ fun CatalogContent(
                 items(games, key = { it.id }) { game ->
                     GameCard(
                         game = game,
-                        onToggleFavorite = { onToggleFavorite(game.id) }
+                        onToggleFavorite = { onToggleFavorite(game.id) },
+                        onDeleteClick =  { onDeleteGame(game) }
                     )
                 }
             }
@@ -362,6 +392,7 @@ private fun DefaultCoverPlaceholder(modifier: Modifier = Modifier) {
 fun GameCard(
     game: Game,
     onToggleFavorite: () -> Unit,
+    onDeleteClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -404,6 +435,13 @@ fun GameCard(
                             modifier = Modifier.padding(top = 4.dp)
                         )
                     }
+                }
+                IconButton(onClick = onDeleteClick) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = "Smazat hru",
+                        tint = MaterialTheme.colorScheme.error
+                    )
                 }
                 IconButton(onClick = onToggleFavorite) {
                     Icon(
