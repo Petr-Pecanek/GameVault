@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Home
@@ -94,7 +95,7 @@ fun GameVaultApp(
     val genres by gameViewModel.genres.collectAsState()
     val filteredGames by gameViewModel.filteredGames.collectAsState()
 
-    var showAddDialog by remember { mutableStateOf(false) }
+    var dialogGame by remember { mutableStateOf<Game?>(null) }
     var gameToDelete by remember { mutableStateOf<Game?>(null) }
 
     val isLandscape = windowSize.widthSizeClass != WindowWidthSizeClass.Compact
@@ -106,7 +107,7 @@ fun GameVaultApp(
                     GameNavigationRail(
                         selectedTab = selectedTab,
                         onTabSelected = gameViewModel::onTabSelected,
-                        onAddClick = { showAddDialog = true }
+                        onAddClick = { dialogGame = Game(id = 0, title = "", genre = "") }
                     )
                     CatalogContent(
                         searchQuery = searchQuery,
@@ -117,6 +118,7 @@ fun GameVaultApp(
                         games = filteredGames,
                         onToggleFavorite = gameViewModel::toggleFavorite,
                         onDeleteGame = { gameToDelete = it },
+                        onEditGame = { dialogGame = it },
                         isLandscape = true
                     )
                 }
@@ -127,7 +129,7 @@ fun GameVaultApp(
                     GameBottomNavigation(
                         selectedTab = selectedTab,
                         onTabSelected = gameViewModel::onTabSelected,
-                        onAddClick = { showAddDialog = true }
+                        onAddClick = { dialogGame = Game(id = 0, title = "", genre = "") }
                     )
                 }
             ) { padding ->
@@ -140,19 +142,21 @@ fun GameVaultApp(
                     games = filteredGames,
                     onToggleFavorite = gameViewModel::toggleFavorite,
                     onDeleteGame = { gameToDelete = it },
+                    onEditGame = { dialogGame = it },
                     isLandscape = false,
                     modifier = Modifier.padding(padding)
                 )
             }
         }
 
-        if (showAddDialog) {
-            AddGameDialog(
+        dialogGame?.let { game ->
+            GameFormDialog(
+                initialGame = game,
                 existingGenres = genres.filter { it != "Vše" },
-                onDismiss = { showAddDialog = false },
-                onConfirm = { newGame ->
-                    gameViewModel.saveGame(newGame)
-                    showAddDialog = false
+                onDismiss = { dialogGame = null },
+                onConfirm = { savedGame ->
+                    gameViewModel.saveGame(savedGame)
+                    dialogGame = null
                 }
             )
         }
@@ -192,6 +196,7 @@ fun CatalogContent(
     games: List<Game>,
     onToggleFavorite: (Int) -> Unit,
     onDeleteGame: (Game) -> Unit,
+    onEditGame: (Game) -> Unit,
     isLandscape: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -232,6 +237,7 @@ fun CatalogContent(
                     GameCard(
                         game = game,
                         onToggleFavorite = { onToggleFavorite(game.id) },
+                        onEditClick = { onEditGame(game) },
                         onDeleteClick = { onDeleteGame(game) }
                     )
                 }
@@ -245,6 +251,7 @@ fun CatalogContent(
                     GameCard(
                         game = game,
                         onToggleFavorite = { onToggleFavorite(game.id) },
+                        onEditClick = { onEditGame(game) },
                         onDeleteClick =  { onDeleteGame(game) }
                     )
                 }
@@ -393,6 +400,7 @@ fun GameCard(
     game: Game,
     onToggleFavorite: () -> Unit,
     onDeleteClick: () -> Unit,
+    onEditClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -436,11 +444,11 @@ fun GameCard(
                         )
                     }
                 }
-                IconButton(onClick = onDeleteClick) {
+                IconButton(onClick = onEditClick) {
                     Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "Smazat hru",
-                        tint = MaterialTheme.colorScheme.error
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = "Upravit hru",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 IconButton(onClick = onToggleFavorite) {
@@ -452,23 +460,32 @@ fun GameCard(
                         else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                IconButton(onClick = onDeleteClick) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = "Smazat hru",
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-fun AddGameDialog(
+fun GameFormDialog(
+    initialGame: Game,
     existingGenres: List<String>,
     onDismiss: () -> Unit,
     onConfirm: (Game) -> Unit
 ) {
     val context = LocalContext.current
-    var title by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var genre by remember { mutableStateOf("") }
-    var platform by remember { mutableStateOf("PC / Steam") }
-    var selectedImageName by remember { mutableStateOf("default") }
+    val isEditing = initialGame.id != 0
+    var title by remember { mutableStateOf(initialGame.title) }
+    var description by remember { mutableStateOf(initialGame.description) }
+    var genre by remember { mutableStateOf(initialGame.genre) }
+    var platform by remember { mutableStateOf(initialGame.platform) }
+    var selectedImageName by remember { mutableStateOf(initialGame.imageName) }
 
     // Spouštěč systémové galerie pro výběr obrázku
     val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -484,7 +501,7 @@ fun AddGameDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Přidat novou hru") },
+        title = { Text(if (isEditing) "Upravit hru" else "Přidat novou hru") },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -597,8 +614,7 @@ fun AddGameDialog(
             Button(
                 onClick = {
                     onConfirm(
-                        Game(
-                            id = 0,
+                        initialGame.copy(
                             title = title.trim(),
                             description = description.trim(),
                             genre = genre.trim(),
@@ -609,7 +625,7 @@ fun AddGameDialog(
                 },
                 enabled = title.isNotBlank() && genre.isNotBlank()
             ) {
-                Text("Přidat")
+                Text("Uložit")
             }
         },
         dismissButton = {
