@@ -28,8 +28,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val _selectedTab = MutableStateFlow(0) // 0 = Katalog, 1 = Oblíbené
     val selectedTab: StateFlow<Int> = _selectedTab.asStateFlow()
 
-    private val _isDarkTheme = MutableStateFlow(true)
-    val isDarkTheme: StateFlow<Boolean> = _isDarkTheme.asStateFlow()
+    private val _isDarkTheme = MutableStateFlow<Boolean?>(null)
+    val isDarkTheme: StateFlow<Boolean?> = _isDarkTheme.asStateFlow()
 
     // Automaticky generované unikátní žánry z aktuálního seznamu her
     val genres: StateFlow<List<String>> = _games.map { list ->
@@ -72,8 +72,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _selectedTab.value = tab
     }
 
-    fun toggleTheme() {
-        _isDarkTheme.value = !_isDarkTheme.value
+    fun toggleTheme(currentlyDark: Boolean) {
+        _isDarkTheme.value = !currentlyDark
     }
 
     fun toggleFavorite(gameId: Int) {

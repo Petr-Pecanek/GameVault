@@ -13,6 +13,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -95,7 +96,8 @@ fun GameVaultApp(
     val selectedTab by gameViewModel.selectedTab.collectAsState()
     val genres by gameViewModel.genres.collectAsState()
     val filteredGames by gameViewModel.filteredGames.collectAsState()
-    val isDarkTheme by gameViewModel.isDarkTheme.collectAsState()
+    val themeOverride by gameViewModel.isDarkTheme.collectAsState()
+    val isDarkTheme = themeOverride ?: isSystemInDarkTheme()
 
     var dialogGame by remember { mutableStateOf<Game?>(null) }
     var gameToDelete by remember { mutableStateOf<Game?>(null) }
@@ -122,7 +124,7 @@ fun GameVaultApp(
                         onDeleteGame = { gameToDelete = it },
                         onEditGame = { dialogGame = it },
                         isDarkTheme = isDarkTheme,
-                        onToggleTheme = gameViewModel::toggleTheme,
+                        onToggleTheme = { gameViewModel.toggleTheme(isDarkTheme) },
                         onRatingChange = gameViewModel::setRating,
                         isLandscape = true
                     )
@@ -149,7 +151,7 @@ fun GameVaultApp(
                     onDeleteGame = { gameToDelete = it },
                     onEditGame = { dialogGame = it },
                     isDarkTheme = isDarkTheme,
-                    onToggleTheme = gameViewModel::toggleTheme,
+                    onToggleTheme = { gameViewModel.toggleTheme(isDarkTheme) },
                     onRatingChange = gameViewModel::setRating,
                     isLandscape = false,
                     modifier = Modifier.padding(padding)
@@ -212,7 +214,8 @@ fun CatalogContent(
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier.fillMaxSize()) {
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
+
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -222,12 +225,13 @@ fun CatalogContent(
             SearchBar(
                 query = searchQuery,
                 onQueryChange = onSearchQueryChange,
+                gamesCount = games.size,
                 modifier = Modifier.weight(1f)
             )
             Spacer(Modifier.width(8.dp))
             FilledTonalIconButton(
                 onClick = onToggleTheme,
-                modifier = Modifier.size(56.dp),
+                modifier = Modifier.size(52.dp),
                 shape = MaterialTheme.shapes.medium
             ) {
                 Text(
@@ -237,22 +241,11 @@ fun CatalogContent(
             }
         }
 
-        Text(
-            text = "Žánry",
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp)
-        )
-
         GenreRow(
             genres = genres,
             selectedGenre = selectedGenre,
-            onGenreSelected = onGenreSelected
-        )
-
-        Text(
-            text = "Katalog her (${games.size})",
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp)
+            onGenreSelected = onGenreSelected,
+            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
         )
 
         if (isLandscape) {
@@ -295,16 +288,17 @@ fun CatalogContent(
 fun SearchBar(
     query: String,
     onQueryChange: (String) -> Unit,
+    gamesCount: Int,
     modifier: Modifier = Modifier
 ) {
     OutlinedTextField(
         value = query,
         onValueChange = onQueryChange,
         leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Hledat") },
-        placeholder = { Text("Hledat hru...") },
+        placeholder = { Text("Hledat hru ($gamesCount)...") },
         singleLine = true,
         shape = MaterialTheme.shapes.medium,
-        modifier = modifier.heightIn(min = 56.dp)
+        modifier = modifier.heightIn(min = 52.dp)
     )
 }
 
@@ -316,7 +310,7 @@ fun GenreRow(
     modifier: Modifier = Modifier
 ) {
     LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = PaddingValues(horizontal = 16.dp),
         modifier = modifier
     ) {
@@ -329,32 +323,23 @@ fun GenreRow(
                 "simulátor" -> Icons.Default.Build
                 else -> Icons.Default.List
             }
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.clickable { onGenreSelected(genreName) }
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = if (isSelected) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier.size(64.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = genreName,
-                            tint = if (isSelected) MaterialTheme.colorScheme.onPrimary
-                            else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+            FilterChip(
+                selected = isSelected,
+                onClick = { onGenreSelected(genreName) },
+                label = {
+                    Text(
+                        text = genreName,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
-                Text(
-                    text = genreName,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                    modifier = Modifier.padding(top = 6.dp)
-                )
-            }
+            )
         }
     }
 }
