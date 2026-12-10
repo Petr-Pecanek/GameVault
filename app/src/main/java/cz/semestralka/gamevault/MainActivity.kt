@@ -94,13 +94,14 @@ fun GameVaultApp(
     val selectedTab by gameViewModel.selectedTab.collectAsState()
     val genres by gameViewModel.genres.collectAsState()
     val filteredGames by gameViewModel.filteredGames.collectAsState()
+    val isDarkTheme by gameViewModel.isDarkTheme.collectAsState()
 
     var dialogGame by remember { mutableStateOf<Game?>(null) }
     var gameToDelete by remember { mutableStateOf<Game?>(null) }
 
     val isLandscape = windowSize.widthSizeClass != WindowWidthSizeClass.Compact
 
-    GameVaultTheme {
+    GameVaultTheme(darkTheme = isDarkTheme) {
         if (isLandscape) {
             Surface(color = MaterialTheme.colorScheme.background) {
                 Row {
@@ -119,6 +120,8 @@ fun GameVaultApp(
                         onToggleFavorite = gameViewModel::toggleFavorite,
                         onDeleteGame = { gameToDelete = it },
                         onEditGame = { dialogGame = it },
+                        isDarkTheme = isDarkTheme,
+                        onToggleTheme = gameViewModel::toggleTheme,
                         isLandscape = true
                     )
                 }
@@ -143,6 +146,8 @@ fun GameVaultApp(
                     onToggleFavorite = gameViewModel::toggleFavorite,
                     onDeleteGame = { gameToDelete = it },
                     onEditGame = { dialogGame = it },
+                    isDarkTheme = isDarkTheme,
+                    onToggleTheme = gameViewModel::toggleTheme,
                     isLandscape = false,
                     modifier = Modifier.padding(padding)
                 )
@@ -197,16 +202,36 @@ fun CatalogContent(
     onToggleFavorite: (Int) -> Unit,
     onDeleteGame: (Game) -> Unit,
     onEditGame: (Game) -> Unit,
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit,
     isLandscape: Boolean,
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         Spacer(Modifier.height(12.dp))
-        SearchBar(
-            query = searchQuery,
-            onQueryChange = onSearchQueryChange,
-            modifier = Modifier.padding(horizontal = 16.dp)
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+        ) {
+            SearchBar(
+                query = searchQuery,
+                onQueryChange = onSearchQueryChange,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(8.dp))
+            FilledTonalIconButton(
+                onClick = onToggleTheme,
+                modifier = Modifier.size(56.dp),
+                shape = MaterialTheme.shapes.medium
+            ) {
+                Text(
+                    text = if (isDarkTheme) "☀️" else "🌙",
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
+        }
 
         Text(
             text = "Žánry",
@@ -273,9 +298,7 @@ fun SearchBar(
         placeholder = { Text("Hledat hru...") },
         singleLine = true,
         shape = MaterialTheme.shapes.medium,
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
+        modifier = modifier.heightIn(min = 56.dp)
     )
 }
 

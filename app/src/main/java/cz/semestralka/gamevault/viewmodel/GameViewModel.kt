@@ -28,7 +28,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val _selectedTab = MutableStateFlow(0) // 0 = Katalog, 1 = Oblíbené
     val selectedTab: StateFlow<Int> = _selectedTab.asStateFlow()
 
-    private val _isDarkTheme = MutableStateFlow(false)
+    private val _isDarkTheme = MutableStateFlow(true)
     val isDarkTheme: StateFlow<Boolean> = _isDarkTheme.asStateFlow()
 
     // Automaticky generované unikátní žánry z aktuálního seznamu her
