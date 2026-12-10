@@ -43,6 +43,7 @@ import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -122,6 +123,7 @@ fun GameVaultApp(
                         onEditGame = { dialogGame = it },
                         isDarkTheme = isDarkTheme,
                         onToggleTheme = gameViewModel::toggleTheme,
+                        onRatingChange = gameViewModel::setRating,
                         isLandscape = true
                     )
                 }
@@ -148,6 +150,7 @@ fun GameVaultApp(
                     onEditGame = { dialogGame = it },
                     isDarkTheme = isDarkTheme,
                     onToggleTheme = gameViewModel::toggleTheme,
+                    onRatingChange = gameViewModel::setRating,
                     isLandscape = false,
                     modifier = Modifier.padding(padding)
                 )
@@ -204,6 +207,7 @@ fun CatalogContent(
     onEditGame: (Game) -> Unit,
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
+    onRatingChange: (Int, Int) -> Unit,
     isLandscape: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -262,8 +266,9 @@ fun CatalogContent(
                     GameCard(
                         game = game,
                         onToggleFavorite = { onToggleFavorite(game.id) },
+                        onDeleteClick = { onDeleteGame(game) },
                         onEditClick = { onEditGame(game) },
-                        onDeleteClick = { onDeleteGame(game) }
+                        onRatingChange = { newRating -> onRatingChange(game.id, newRating) }
                     )
                 }
             }
@@ -276,8 +281,9 @@ fun CatalogContent(
                     GameCard(
                         game = game,
                         onToggleFavorite = { onToggleFavorite(game.id) },
+                        onDeleteClick = { onDeleteGame(game) },
                         onEditClick = { onEditGame(game) },
-                        onDeleteClick =  { onDeleteGame(game) }
+                        onRatingChange = { newRating -> onRatingChange(game.id, newRating) }
                     )
                 }
             }
@@ -424,6 +430,7 @@ fun GameCard(
     onToggleFavorite: () -> Unit,
     onDeleteClick: () -> Unit,
     onEditClick: () -> Unit,
+    onRatingChange: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -465,6 +472,24 @@ fun GameCard(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 4.dp)
                         )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(top = 8.dp)
+                    ) {
+                        for (star in 1..5) {
+                            Icon(
+                                imageVector = Icons.Default.Star,
+                                contentDescription = "Hodnocení $star",
+                                tint = if (star <= game.rating) Color(0xFFFFB300)
+                                else MaterialTheme.colorScheme.outlineVariant,
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clickable {
+                                        onRatingChange(if (game.rating == star) 0 else star)
+                                    }
+                            )
+                        }
                     }
                 }
                 IconButton(onClick = onEditClick) {
